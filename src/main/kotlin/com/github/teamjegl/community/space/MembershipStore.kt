@@ -85,6 +85,9 @@ class MembershipStore(
                 """
                 INSERT INTO space_membership (space_id, user_id, role, joined_via, joined_at, membership_version)
                 VALUES (:spaceId, :userId, :role, :joinedVia, :joinedAt, :version)
+                ON CONFLICT (space_id,user_id) DO UPDATE SET role=excluded.role, joined_via=excluded.joined_via,
+                    joined_at=excluded.joined_at, membership_version=excluded.membership_version, ended_at=NULL
+                WHERE space_membership.ended_at IS NOT NULL
                 """.trimIndent(),
             ).param("spaceId", member.spaceId)
             .param("userId", member.userId)

@@ -101,7 +101,7 @@ class OpeningService(
                 draft.policyVersion,
             )
         memberships.insert(founder)
-        outbox.append(CommunityEvents.founderJoined(draft, founder), created)
+        outbox.append(CommunityEvents.memberJoined(draft, founder), created)
 
         val scheduled = request.scheduledStartAt?.isAfter(now) == true
         val system = ActorContext.system(settings.systemPrincipalId)

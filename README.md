@@ -4,13 +4,14 @@ Team-JEGL의 공간(Community) 서비스입니다. 공간·정책·역할·멤�
 
 ## 범위
 
-계약은 [community-v0.2.0](contracts/README.md)입니다. 1차 중 첫 번째 PR(C1)의 범위는 다음과 같습니다.
+계약은 [community-v0.2.0](contracts/README.md)입니다. 1차 C1·C2 범위입니다.
 
 - GLOBAL 아래 CREW 개설(`PERMISSION`), 공간 조회·수정·종료·보관, 정책, 역할, 구성원 목록·역할 변경·탈퇴·내보내기, OWNER 이전
 - 예약 시작(SCHEDULED → ACTIVE)과 임시 공간 종료(→ CLOSED) 자동 처리
-- 이벤트 7종을 `community.space.events`, `community.membership.events`, `community.policy.events`로 발행
+- 이벤트 8종을 `community.space.events`, `community.membership.events`, `community.policy.events`로 발행
+- 가입 신청·승인·취소·거절, 초대·수락·거절·회수, 서비스 전용 접근 판정, 관리자 종료·보관과 감사 기록
 
-가입 신청, 초대, 접근 판정(`decideSpaceAccess`), 관리자 조치는 다음 PR(C2)에서 추가합니다. 그 경로와 2차 전용 경로는 지금 403으로 닫혀 있습니다.
+2차 전용 경로는 403으로 닫혀 있습니다.
 개설 요청 중 CHANNEL·`ENTITLEMENT_ITEM`·`AI_EVENT`는 409 `COMMUNITY_OPENING_METHOD_NOT_ALLOWED`, 하위 공간은 409 `COMMUNITY_POLICY_PENDING`입니다. 해당 flag를 켜면 구현이 없으므로 서비스가 시작되지 않습니다.
 
 ## 동작 규칙
@@ -42,3 +43,15 @@ Java 25, PostgreSQL 18, Kafka가 필요합니다. 먼저 `platform-common` 저�
 ## 검증
 
 Docker를 사용할 수 있는 환경에서 `./gradlew build`를 실행하면 PostgreSQL 통합 테스트, 계약 검증, 정적 검사를 실행합니다.
+
+## C2 연동 조건
+
+- 초대 만료는 발송 시점의 `community.invitation.ttl`(기본 P7D)을 적용합니다. 만료된 초대는 조회 즉시 EXPIRED로 표시합니다.
+- 차단 조회에는 `community.social.base-url`(HTTPS, 테스트는 로컬 루프백)과 `community.social.token`(외부에서 공급하는 단기 서비스 토큰)이 필요합니다. 토큰 발급·갱신은 구현 범위 밖입니다. 사용자 토큰은 전달하지 않습니다. 값이 없거나 조회가 실패하면 발송·수락·승인은 503과 Retry-After로 응답하고, 신청 목록과 받은 초대 목록은 확인하지 못한 항목을 제외합니다.
+- ai-team 53489bd의 community-v0.2.0은 svc-community에 social-service 대상 `social.relationship.internal:read`만 지정합니다. auth 895c4c7에는 발급 매핑이 없고 social db56d8b의 허용 목록에도 없습니다. 실제 연동 전 두 서비스의 선행 작업이 필요합니다.
+- `community.access:check`는 서비스 주체 전용입니다. 사용자·관리자 토큰으로 판정할 수 없습니다. GLOBAL은 SPACE_VIEW만 허용합니다. 관리자 상태 전이는 사용자 토큰의 `community.space:admin`, ADMIN 역할과 MFA를 검사합니다. 실제 계정 검증과 발급은 auth의 책임입니다.
+- 감사 레코드는 변경 및 outbox와 같은 트랜잭션에서 저장합니다. 자유 입력 사유는 검증 후 멱등 비교 해시에만 반영합니다. 감사에는 상태별 서버 사유 코드와 최초 이벤트 ID를 남깁니다.
+
+### 계약 사본과의 차이
+
+`createSpaceJoinRequest`, `closeSpaceJoinRequest`, `approveSpaceJoinRequest`, `revokeSpaceInvitation`, `declineSpaceInvitation`, `acceptSpaceInvitation`에는 UUID 오류의 400 선언이 없습니다. 구현은 C1과 같이 400 VALIDATION_FAILED로 처리합니다. Invitation.expiresAt 설명은 만료 후 거절·회수에 409를 요구하지만 두 DELETE 응답 목록에는 409가 없습니다. 계약 사본은 원본과 동일하게 유지합니다.

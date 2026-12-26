@@ -75,6 +75,7 @@ class Problems(
         failure: Exception? = null,
     ) {
         val (status, code, error) = problem
+        if (code == "DEPENDENCY_UNAVAILABLE") response.setHeader("Retry-After", "1")
         val traceId =
             request
                 .getHeader("traceparent")

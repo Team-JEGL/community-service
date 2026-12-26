@@ -61,15 +61,12 @@ class SecurityApiTest : CommunityApiTest() {
     }
 
     @Test
-    fun `paths of C2 and phase 2 stay closed`() {
+    fun `phase 2 and privileged paths stay closed to users`() {
         val token = MockIssuer.token(user, "$read community.space:write community.access:check community.space:admin")
         val paths =
             listOf(
                 "GET" to "/api/v1/spaces/$GLOBAL/children",
                 "GET" to "/api/v1/spaces/$GLOBAL/external-bindings",
-                "POST" to "/api/v1/spaces/$GLOBAL/join-requests",
-                "POST" to "/api/v1/spaces/$GLOBAL/invitations",
-                "GET" to "/api/v1/me/space-invitations",
                 "POST" to "/api/v1/access-decisions",
                 "POST" to "/api/v1/admin/spaces/$GLOBAL/status-transitions",
             )

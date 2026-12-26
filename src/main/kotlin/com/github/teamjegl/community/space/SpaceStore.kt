@@ -24,9 +24,12 @@ internal fun ResultSet.instant(column: String): Instant? = getObject(column, Off
 
 @Repository
 class SpaceStore(
+    settings: com.github.teamjegl.community.CommunitySettings,
     private val jdbc: JdbcClient,
     private val mapper: JsonMapper,
 ) {
+    val globalId = settings.globalSpaceId
+
     /**
      * Serializes all writes of one space. Read the space again after this call to see earlier writes.
      * NO KEY keeps foreign key checks free, so a lock on GLOBAL does not hold up openings below it.

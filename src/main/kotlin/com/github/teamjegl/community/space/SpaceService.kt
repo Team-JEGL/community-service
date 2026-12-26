@@ -40,9 +40,9 @@ class StatusTransitions(
         cause: StatusCause,
         at: Instant,
         firstEvent: UUID? = null,
-    ) {
+    ): UUID {
         spaces.updateStatus(space.spaceId, target, cause.note, at)
-        outbox.append(CommunityEvents.statusChanged(space, target, cause, at), firstEvent)
+        return outbox.append(CommunityEvents.statusChanged(space, target, cause, at), firstEvent)
     }
 }
 
