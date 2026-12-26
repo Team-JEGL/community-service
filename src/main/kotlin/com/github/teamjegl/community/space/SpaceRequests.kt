@@ -10,7 +10,9 @@ private const val MAX_NOTE_LENGTH = 500
 private const val MAX_REFERENCE_ID_LENGTH = 128
 private val policyKey = Regex("[A-Z][A-Z0-9_]{1,39}")
 private val referenceName = Regex("[a-z][a-z0-9-]{1,39}")
-private val lineSeparators = setOf('\u2028', '\u2029')
+
+// ECMA-262 `.` matches none of the line terminators, and PostgreSQL text cannot store NUL.
+private val refusedInNames = setOf('\n', '\r', '\u2028', '\u2029', '\u0000')
 private const val BYTE_ORDER_MARK = '\uFEFF'
 
 /** The requested member limit. An absent limit takes the server default and an explicit null means no limit. */
@@ -206,8 +208,7 @@ private fun name(fields: JsonFields): String =
     fields.text("name").also {
         ensure(length(it) in 1..MAX_NAME_LENGTH) { invalid(fields.pointer("name"), "LENGTH") }
         val padded = blank(it.first()) || blank(it.last())
-        val singleLine = it.none { char -> char.isISOControl() || char in lineSeparators }
-        ensure(!padded && singleLine) { invalid(fields.pointer("name"), "PATTERN") }
+        ensure(!padded && it.none(refusedInNames::contains)) { invalid(fields.pointer("name"), "PATTERN") }
     }
 
 private fun blank(char: Char) = char.isWhitespace() || char == BYTE_ORDER_MARK

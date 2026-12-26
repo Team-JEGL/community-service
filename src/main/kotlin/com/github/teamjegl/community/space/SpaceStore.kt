@@ -27,10 +27,13 @@ class SpaceStore(
     private val jdbc: JdbcClient,
     private val mapper: JsonMapper,
 ) {
-    /** Serializes all writes of one space. Read the space again after this call to see earlier writes. */
+    /**
+     * Serializes all writes of one space. Read the space again after this call to see earlier writes.
+     * NO KEY keeps foreign key checks free, so a lock on GLOBAL does not hold up openings below it.
+     */
     fun lock(spaceId: UUID) {
         jdbc
-            .sql("SELECT space_id FROM community_space WHERE space_id = :id FOR UPDATE")
+            .sql("SELECT space_id FROM community_space WHERE space_id = :id FOR NO KEY UPDATE")
             .param("id", spaceId)
             .query(UUID::class.java)
             .optional()
@@ -121,6 +124,7 @@ class SpaceStore(
             .update()
     }
 
+    /** Keeps the last note when [note] is null, so archiving does not erase why a space was closed. */
     fun updateStatus(
         spaceId: UUID,
         status: SpaceStatus,
@@ -131,7 +135,7 @@ class SpaceStore(
             .sql(
                 """
                 UPDATE community_space
-                SET status = :status, status_note = :note, updated_at = :at, version = version + 1
+                SET status = :status, status_note = COALESCE(:note, status_note), updated_at = :at, version = version + 1
                 WHERE space_id = :id
                 """.trimIndent(),
             ).param("id", spaceId)
@@ -189,7 +193,7 @@ class SpaceStore(
                 WHERE (status = 'SCHEDULED' AND scheduled_start_at <= :now)
                    OR (temporary AND status IN ('SCHEDULED', 'ACTIVE') AND scheduled_end_at <= :now)
                 ORDER BY space_id
-                LIMIT :limit FOR UPDATE SKIP LOCKED
+                LIMIT :limit FOR NO KEY UPDATE SKIP LOCKED
                 """.trimIndent(),
             ).param("now", now.utc())
             .param("limit", limit)

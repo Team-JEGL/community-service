@@ -89,6 +89,43 @@ class SpaceApiTest : CommunityApiTest() {
         assertThat(get("getSpace", id, owner).etag).isEqualTo(current.etag)
     }
 
+    @Test
+    fun `the space ETag follows policy and member changes`() {
+        val owner = newId()
+        val id = crew(owner)
+        val member = member(id)
+
+        fun etag() = checkNotNull(get("getSpace", id, owner).etag)
+        val before = etag()
+        assertThat(patchPolicy(id, owner).status).isEqualTo(200)
+        val afterPolicy = etag()
+        call("removeSpaceMember", "DELETE", "/api/v1/spaces/$id/members/$member", owner)
+        assertThat(listOf(before, afterPolicy, etag())).doesNotHaveDuplicates()
+        assertThat(rename(id, owner, ifMatch = afterPolicy).status).isEqualTo(412)
+        assertThat(rename(id, owner, ifMatch = etag()).status).isEqualTo(200)
+    }
+
+    @Test
+    fun `names follow the contract pattern`() {
+        val owner = newId()
+        val id = crew(owner)
+        assertThat(rename(id, owner, """{"name":"A\tB"}""").text("/name")).isEqualTo("A\tB")
+        listOf("A\\nB", "A\\u2028B", "A\\u0000B", " A").forEach {
+            assertThat(rename(id, owner, """{"name":"$it"}""").code).describedAs(it).isEqualTo("VALIDATION_FAILED")
+        }
+    }
+
+    @Test
+    fun `archiving without a note keeps the closing note`() {
+        val owner = newId()
+        val id = crew(owner)
+        transition(id, owner, "CLOSED")
+        assertThat(transition(id, owner, "ARCHIVED", note = null).status).isEqualTo(200)
+        val note =
+            db.sql("SELECT status_note FROM community_space WHERE space_id = :id").param("id", id)
+        assertThat(note.query(String::class.java).single()).isEqualTo("done")
+    }
+
     @ParameterizedTest
     @ValueSource(
         strings = ["{}", """{"name":null}""", """{"type":"TEAM"}""", """{"scheduledEndAt":"2020-01-01T00:00:00Z"}"""],
@@ -265,12 +302,13 @@ class SpaceApiTest : CommunityApiTest() {
         user: UUID,
         target: String,
         key: UUID = newId(),
+        note: String? = "done",
     ) = call(
         "changeSpaceStatus",
         "POST",
         "/api/v1/spaces/$id/status-transitions",
         user,
-        """{"targetStatus":"$target","note":"done"}""",
+        note?.let { """{"targetStatus":"$target","note":"$it"}""" } ?: """{"targetStatus":"$target"}""",
         mapOf("Idempotency-Key" to key.toString()),
     )
 

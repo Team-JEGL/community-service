@@ -149,7 +149,7 @@ data class SpacePolicy(
     val defaultPublication: Any? get() = null
 }
 
-/** One stored space: its public view, its policy and the version behind the space ETag. */
+/** One stored space: its public view, its policy and the version of the space row. */
 data class SpaceRecord(
     val space: CommunitySpace,
     val policy: SpacePolicy,

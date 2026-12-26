@@ -5,6 +5,9 @@ import java.util.Base64
 import java.util.UUID
 
 private const val MAX_CURSOR_LENGTH = 512
+
+// PostgreSQL cannot store every Instant.
+private val cursorTimes = Instant.EPOCH..Instant.parse("9999-12-31T23:59:59Z")
 private val uuid7 = Regex("[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 fun isUuid7(value: String?) = value != null && uuid7.matches(value)
@@ -59,6 +62,8 @@ class PageRequest(
             require(cursor.length in 1..MAX_CURSOR_LENGTH)
             val (at, id) = String(Base64.getUrlDecoder().decode(cursor), Charsets.UTF_8).split('/', limit = 2)
             require(isUuid7(id))
-            PagePosition(Instant.parse(at), UUID.fromString(id)).also { require(encode(it) == cursor) }
+            PagePosition(Instant.parse(at), UUID.fromString(id)).also {
+                require(it.at in cursorTimes && encode(it) == cursor)
+            }
         }.getOrElse { throw CommunityFailure(400, "PAGINATION_CURSOR_INVALID") }
 }

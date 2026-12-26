@@ -66,7 +66,7 @@ class SpaceController(
         @PathVariable spaceId: String,
     ): ResponseEntity<CommunitySpace> {
         val record = spaces.get(pathId(spaceId), userId(jwt))
-        return ResponseEntity.ok().eTag(ETags.of(record.version)).body(record.space)
+        return ResponseEntity.ok().eTag(ETags.of(record)).body(record.space)
     }
 
     @PatchMapping("/spaces/{spaceId}", consumes = [MERGE_PATCH])
@@ -91,7 +91,7 @@ class SpaceController(
         @PathVariable spaceId: String,
     ): ResponseEntity<SpacePolicy> {
         val policy = spaces.policy(pathId(spaceId), userId(jwt))
-        return ResponseEntity.ok().eTag(ETags.of(policy.policyVersion.toLong())).body(policy)
+        return ResponseEntity.ok().eTag(ETags.of(policy)).body(policy)
     }
 
     @PatchMapping("/spaces/{spaceId}/policy", consumes = [MERGE_PATCH])

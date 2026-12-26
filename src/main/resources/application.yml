@@ -17,6 +17,11 @@ spring:
         delivery.timeout.ms: 10000
         request.timeout.ms: 5000
         max.block.ms: 5000
+  task:
+    scheduling:
+      pool:
+        # A blocked outbox relay must not delay the space schedule.
+        size: 2
   mvc:
     formcontent:
       filter:

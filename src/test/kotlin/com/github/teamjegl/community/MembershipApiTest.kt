@@ -5,6 +5,7 @@ import com.github.teamjegl.community.space.SpaceRole.MEMBER
 import com.github.teamjegl.community.space.SpaceRole.OWNER
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -60,7 +61,10 @@ class MembershipApiTest : CommunityApiTest() {
         assertThat(ids(list("?type=CREW"))).containsExactly("$last", "$first")
         val page = list("?limit=1")
         assertThat(ids(list("?limit=5&cursor=${page.text("/nextCursor")}"))).containsExactly("$channel", "$first")
-        assertThat(list("?cursor=bad").code).isEqualTo("PAGINATION_CURSOR_INVALID")
+        val beyondDatabase = "+300000-01-01T00:00:00Z/$first".toByteArray()
+        listOf("bad", Base64.getUrlEncoder().withoutPadding().encodeToString(beyondDatabase)).forEach {
+            assertThat(list("?cursor=$it").code).describedAs(it).isEqualTo("PAGINATION_CURSOR_INVALID")
+        }
         listOf("?limit=0", "?limit=101", "?limit=x", "?type=CLUB").forEach {
             assertThat(list(it).code).describedAs(it).isEqualTo("VALIDATION_FAILED")
         }

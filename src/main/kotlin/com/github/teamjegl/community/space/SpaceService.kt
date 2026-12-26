@@ -13,15 +13,18 @@ import java.util.UUID
 internal fun currentTime(): Instant = Instant.now().truncatedTo(ChronoUnit.MICROS)
 
 object ETags {
-    fun of(version: Long) = "\"$version\""
+    /** Covers everything in the view that can change: policy and member changes leave the space version alone. */
+    fun of(record: SpaceRecord) = "\"${record.version}-${record.space.policyVersion}-${record.space.memberCount ?: 0}\""
+
+    fun of(policy: SpacePolicy) = "\"${policy.policyVersion}\""
 
     /** RFC 9110 If-Match: `*` or a list of entity tags. Weak tags never match. */
     fun require(
         ifMatch: String?,
-        version: Long,
+        current: String,
     ) {
         if (ifMatch == null) return
-        if (ifMatch.split(',').map(String::trim).none { it == "*" || it == of(version) }) throw preconditionFailed()
+        if (ifMatch.split(',').map(String::trim).none { it == "*" || it == current }) throw preconditionFailed()
     }
 }
 
@@ -91,7 +94,7 @@ class SpaceService(
     ): CommunitySpace {
         val visible = access.write(spaceId, userId)
         visible.require(Permission.SPACE_UPDATE)
-        ETags.require(ifMatch, visible.record.version)
+        ETags.require(ifMatch, ETags.of(visible.record))
         val now = currentTime()
         val patched = patch.applyTo(visible.space, now)
         if (patched == visible.space) return patched
@@ -132,7 +135,7 @@ class SpaceService(
         val visible = access.write(spaceId, userId)
         val actor = visible.require(Permission.SPACE_POLICY_UPDATE)
         val current = visible.record.policy
-        ETags.require(ifMatch, current.policyVersion.toLong())
+        ETags.require(ifMatch, ETags.of(current))
         val patched = patch.applyTo(current)
         if (patched == current) return current
         val updated =
