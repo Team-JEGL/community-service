@@ -82,7 +82,7 @@ class AdmissionController(
         val fields = JsonFields(body, setOf("inviteeId", "message"))
         val message = fields.textOrNull("message")
         val maxLength = 300
-        if (message != null && message.codePointCount(0, message.length) > maxLength) {
+        if (message != null && (message.codePointCount(0, message.length) > maxLength || message.contains('\u0000'))) {
             throw invalid("/message", "LENGTH")
         }
         val result =

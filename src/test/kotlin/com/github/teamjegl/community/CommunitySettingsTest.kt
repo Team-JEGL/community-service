@@ -32,6 +32,7 @@ class CommunitySettingsTest {
             "community.nested-spaces=true",
             "community.external-binding=true",
             "community.crew.max-open-per-user=0",
+            "community.invitation.ttl=PT0S",
             "community.space.member-limit.default=3",
             "community.space.member-limit.default=0",
             "community.global-space-id=5d1f0f0e-8d4b-4c55-9e0a-0d7c3f0b8a11",

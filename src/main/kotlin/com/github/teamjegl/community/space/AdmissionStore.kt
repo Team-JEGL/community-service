@@ -55,10 +55,13 @@ data class Admission(
 
 @Repository
 class AdmissionStore(
+    private val transactions: org.springframework.transaction.support.TransactionTemplate,
     private val jdbc: JdbcClient,
     private val mapper: JsonMapper,
 ) {
     private val ids = UuidV7Generator()
+
+    fun <T : Any> atomic(action: () -> T): T = requireNotNull(transactions.execute { action() })
 
     fun next() = ids.next()
 
@@ -90,6 +93,32 @@ responded_at,actor,message,acceptance)
         return a
     }
 
+    fun known(user: UUID) =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM community_profile WHERE user_id=?)")
+            .param(user)
+            .query(Boolean::class.java)
+            .single()
+
+    /** Joining consumes the other pending path too, so it cannot be reused after removal. */
+    fun closeAlternatives(
+        row: Admission,
+        at: Instant,
+    ) {
+        jdbc
+            .sql(
+                """
+                UPDATE space_admission SET status = CASE
+                    WHEN kind='REQUEST' THEN 'CANCELLED'
+                    WHEN expires_at <= ? THEN 'EXPIRED'
+                    ELSE 'REVOKED' END,
+                    responded_at = CASE WHEN expires_at <= ? THEN NULL ELSE ? END
+                WHERE space_id=? AND user_id=? AND id<>? AND status='PENDING'
+                """.trimIndent(),
+            ).params(at.utc(), at.utc(), at.utc(), row.spaceId, row.userId, row.id)
+            .update()
+    }
+
     fun version(
         space: UUID,
         user: UUID,
@@ -109,7 +138,7 @@ responded_at,actor,message,acceptance)
         user: UUID,
         invite: Boolean,
     ): Admission? {
-        val row = rows(invite, space, user, pendingOnly = true).firstOrNull() ?: return null
+        val row = rows(invite, space, user, status = "PENDING").firstOrNull() ?: return null
         return if (row.expired()) {
             save(row.copy(status = "EXPIRED"))
             null
@@ -124,7 +153,7 @@ responded_at,actor,message,acceptance)
         user: UUID? = null,
         id: UUID? = null,
         after: PagePosition? = null,
-        pendingOnly: Boolean = false,
+        status: String? = null,
     ): List<Admission> =
         jdbc
             .sql(
@@ -132,7 +161,8 @@ responded_at,actor,message,acceptance)
                 SELECT * FROM space_admission WHERE kind=?
                 AND (?::uuid IS NULL OR space_id=?) AND (?::uuid IS NULL OR user_id=?)
                 AND (?::uuid IS NULL OR id=?) AND (?::timestamptz IS NULL OR (created_at,id)<(?,?))
-                AND (NOT ? OR status='PENDING')
+                AND (?::text IS NULL OR CASE WHEN NOT ? AND status='PENDING' AND expires_at<=now()
+                    THEN 'EXPIRED' ELSE status END = ?)
                 ORDER BY created_at DESC,id DESC LIMIT 100
                 """.trimIndent(),
             ).params(
@@ -147,7 +177,10 @@ responded_at,actor,message,acceptance)
                     after?.at?.utc(),
                     after?.at?.utc(),
                     after?.id,
-                    pendingOnly,
+                    status,
+                    // The pending lookup also needs expired rows to retire the unique slot.
+                    space != null && user != null,
+                    status,
                 ),
             ).query { r, _ ->
                 Admission(

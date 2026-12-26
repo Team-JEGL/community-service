@@ -12,6 +12,19 @@ class AdmissionApiTest : CommunityApiTest() {
     private val user = newId()
     private val mine = "/api/v1/me/space-invitations"
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private lateinit var profiles: com.github.teamjegl.community.space.ProfileProjection
+
+    @org.junit.jupiter.api.BeforeEach
+    fun profile() {
+        val payload = """{"source":"/user-service","subject":"profile/$user","type":"user.profile.created.v1",
+        "partitionkey":"$user","data":{"userId":"$user"}}"""
+        val event =
+            org.apache.kafka.clients.consumer
+                .ConsumerRecord("user.profile.events", 0, 0L, user.toString(), payload)
+        repeat(2) { profiles.consume(event) }
+    }
+
     private fun key() = mapOf("Idempotency-Key" to newId().toString())
 
     private fun invite(
@@ -149,5 +162,16 @@ class AdmissionApiTest : CommunityApiTest() {
         val cursor = call("listSpaceJoinRequests", "GET", path, owner).text("/nextCursor")
         val second = call("listSpaceJoinRequests", "GET", "$path&cursor=$cursor", owner)
         assertThat(second.text("/items/0/userId")).isEqualTo(hidden.toString())
+    }
+
+    @Test
+    fun `body stall is bounded after HTTP headers`() {
+        val space = crew(owner)
+        MockSocial.modes[owner] = "stall"
+        val started = System.nanoTime()
+        assertThat(invite(space).status).isEqualTo(503)
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(4))
+        MockSocial.modes.remove(owner)
+        assertThat(invite(space).status).isEqualTo(201)
     }
 }

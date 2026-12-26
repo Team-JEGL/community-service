@@ -31,11 +31,18 @@ class SocialLookup(
     fun visible(
         viewer: UUID,
         targets: List<UUID>,
-    ) = targets
-        .distinct()
-        .chunked(100)
-        .flatMap { lookup(viewer, it).orEmpty() }
-        .toSet()
+    ): Set<UUID>? = if (targets.isEmpty()) emptySet() else lookup(viewer, targets.distinct())?.toSet()
+
+    private fun send(request: HttpRequest): HttpResponse<ByteArray> {
+        val maxBytes = 65536L
+        val handler = HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), maxBytes)
+        val future = client.sendAsync(request, handler)
+        return try {
+            future.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+        } finally {
+            if (!future.isDone) future.cancel(true)
+        }
+    }
 
     private fun lookup(
         viewer: UUID,
@@ -54,7 +61,7 @@ class SocialLookup(
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                     .build()
-            val response = client.send(request, HttpResponse.BodyHandlers.ofByteArray())
+            val response = send(request)
             val ok = 200
             require(response.statusCode() == ok)
             val items = mapper.readTree(response.body()).required("items")

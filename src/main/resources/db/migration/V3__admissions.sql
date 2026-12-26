@@ -22,3 +22,8 @@ CREATE TABLE space_admin_audit (
     request_id UUID PRIMARY KEY,
     record JSONB NOT NULL
 );
+
+-- Existence only. Do not replicate profile attributes.
+CREATE TABLE community_profile (
+    user_id UUID PRIMARY KEY
+);

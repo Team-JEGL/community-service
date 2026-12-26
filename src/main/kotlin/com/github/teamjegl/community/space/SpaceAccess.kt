@@ -55,4 +55,14 @@ class SpaceAccess(
         if (!visible.space.status.open) throw statusConflict()
         return visible
     }
+
+    fun checkManager(
+        space: UUID,
+        user: UUID,
+        permission: Permission,
+    ) {
+        val visible = visible(space, user)
+        ensure(visible.space.status.open) { statusConflict() }
+        visible.require(permission)
+    }
 }

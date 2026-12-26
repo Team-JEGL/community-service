@@ -29,6 +29,8 @@ class SpaceStore(
     private val mapper: JsonMapper,
 ) {
     val globalId = settings.globalSpaceId
+    val maxMembers = settings.space.memberLimit.max
+    val invitationTtl = settings.invitation.ttl
 
     /**
      * Serializes all writes of one space. Read the space again after this call to see earlier writes.

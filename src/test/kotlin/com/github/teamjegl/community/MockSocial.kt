@@ -16,6 +16,14 @@ object MockSocial {
                 check(exchange.requestHeaders.getFirst("Authorization") == "Bearer mock-service")
                 val body = mapper.readTree(exchange.requestBody)
                 val viewer = UUID.fromString(body["viewerId"].stringValue())
+                if (modes[viewer] == "stall") {
+                    exchange.sendResponseHeaders(200, 0)
+                    exchange.responseBody.flush()
+                    java.util.concurrent.TimeUnit.SECONDS
+                        .sleep(5)
+                    exchange.close()
+                    return@createContext
+                }
                 val items =
                     body["authorIds"].mapNotNull { node ->
                         val id = UUID.fromString(node.stringValue())
@@ -41,6 +49,9 @@ object MockSocial {
                 exchange.sendResponseHeaders(if (modes[viewer] == "fail") 403 else 200, bytes.size.toLong())
                 exchange.responseBody.use { it.write(bytes) }
             }
+            executor =
+                java.util.concurrent.Executors
+                    .newVirtualThreadPerTaskExecutor()
             start()
         }
     val url = "http://127.0.0.1:${server.address.port}"

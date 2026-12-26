@@ -46,6 +46,11 @@ Docker를 사용할 수 있는 환경에서 `./gradlew build`를 실행하면 Po
 
 ## C2 연동 조건
 
+- 초대 대상은 `user.profile.events`의 생성·수정 이벤트에서 사용자 ID만 저장한 조회 모델로 확인합니다. `community-profile-v1` 소비 그룹이 읽을 수 있는 이력부터 반영하므로 보존 기간 이전 사용자의 초기 동기화가 필요합니다. 미반영 사용자와 차단된 사용자는 같은 404로 처리합니다.
+- 가입이 성립하면 같은 사용자의 다른 대기 신청은 CANCELLED, 대기 초대는 REVOKED로 종료합니다. 이미 만료된 초대는 EXPIRED를 유지합니다. 탈퇴·강퇴 뒤에 이전 승인 절차를 재사용하지 않도록 정한 처리입니다.
+- social 응답은 본문까지 2초, 64 KiB로 제한합니다. 조회 후 공간을 잠그고 권한·상태·정원을 다시 검사합니다. 목록은 조회 실패 시 남은 행도 제외합니다.
+- 감사 상태 코드는 SPACE_ACTIVE, SPACE_SCHEDULED, SPACE_CLOSED, SPACE_ARCHIVED이며 시각은 UTC 밀리초 단위입니다. 테스트는 ai-team 53489bd의 admin-audit-v0.1.0 스키마 사본으로 검증합니다.
+
 - 초대 만료는 발송 시점의 `community.invitation.ttl`(기본 P7D)을 적용합니다. 만료된 초대는 조회 즉시 EXPIRED로 표시합니다.
 - 차단 조회에는 `community.social.base-url`(HTTPS, 테스트는 로컬 루프백)과 `community.social.token`(외부에서 공급하는 단기 서비스 토큰)이 필요합니다. 토큰 발급·갱신은 구현 범위 밖입니다. 사용자 토큰은 전달하지 않습니다. 값이 없거나 조회가 실패하면 발송·수락·승인은 503과 Retry-After로 응답하고, 신청 목록과 받은 초대 목록은 확인하지 못한 항목을 제외합니다.
 - ai-team 53489bd의 community-v0.2.0은 svc-community에 social-service 대상 `social.relationship.internal:read`만 지정합니다. auth 895c4c7에는 발급 매핑이 없고 social db56d8b의 허용 목록에도 없습니다. 실제 연동 전 두 서비스의 선행 작업이 필요합니다.
@@ -54,4 +59,4 @@ Docker를 사용할 수 있는 환경에서 `./gradlew build`를 실행하면 Po
 
 ### 계약 사본과의 차이
 
-`createSpaceJoinRequest`, `closeSpaceJoinRequest`, `approveSpaceJoinRequest`, `revokeSpaceInvitation`, `declineSpaceInvitation`, `acceptSpaceInvitation`에는 UUID 오류의 400 선언이 없습니다. 구현은 C1과 같이 400 VALIDATION_FAILED로 처리합니다. Invitation.expiresAt 설명은 만료 후 거절·회수에 409를 요구하지만 두 DELETE 응답 목록에는 409가 없습니다. 계약 사본은 원본과 동일하게 유지합니다.
+`createSpaceJoinRequest`, `closeSpaceJoinRequest`, `approveSpaceJoinRequest`, `revokeSpaceInvitation`, `declineSpaceInvitation`, `acceptSpaceInvitation`에는 UUID 오류의 400 선언이 없습니다. 구현은 C1과 같이 400 VALIDATION_FAILED로 처리합니다. Invitation.expiresAt 설명은 만료 후 거절·회수에 409를 요구하지만 두 DELETE 응답 목록에는 409가 없습니다. CT-16에 따른 종료 공간 관리자의 쓰기 충돌도 일부 DELETE에 409 선언이 없습니다. 계약 사본은 원본과 동일하게 유지합니다.

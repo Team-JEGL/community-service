@@ -107,9 +107,9 @@ class AdminOperations(
                     "action" to "SPACE_STATUS_CHANGED",
                     "target" to mapOf("namespace" to "community", "type" to "space", "id" to id),
                     "reason" to code,
-                    "time" to now,
-                    "before" to mapOf("state" to space.status),
-                    "after" to mapOf("state" to target),
+                    "time" to now.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
+                    "before" to mapOf("state" to "SPACE_${space.status}"),
+                    "after" to mapOf("state" to "SPACE_$target"),
                     "requestId" to requestId,
                     "correlationid" to event,
                 )

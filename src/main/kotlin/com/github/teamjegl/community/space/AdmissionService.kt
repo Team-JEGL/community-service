@@ -3,10 +3,8 @@ package com.github.teamjegl.community.space
 import com.github.teamjegl.community.event.CommunityEvent
 import com.github.teamjegl.community.event.CommunityEvents
 import com.github.teamjegl.community.event.CommunityOutbox
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Duration
 import java.util.UUID
 
 data class Issued(
@@ -26,7 +24,6 @@ private fun missingInvitation() = CommunityFailure(404, "COMMUNITY_INVITATION_NO
 private fun notPending() = CommunityFailure(409, "COMMUNITY_INVITATION_NOT_PENDING")
 
 @Service
-@Transactional
 class AdmissionService(
     private val store: AdmissionStore,
     private val spaces: SpaceStore,
@@ -36,9 +33,7 @@ class AdmissionService(
     private val social: SocialLookup,
     private val outbox: CommunityOutbox,
 ) {
-    @Value("\${community.invitation.ttl:P7D}")
-    private lateinit var ttl: Duration
-
+    @Transactional
     fun apply(
         space: UUID,
         key: RequestKey,
@@ -64,7 +59,7 @@ class AdmissionService(
     ) {
         ensure(members.find(record.space.spaceId, user) == null) { CommunityFailure(409, "COMMUNITY_ALREADY_MEMBER") }
         ensure(
-            (record.space.memberCount ?: 0) < (record.policy.memberLimit ?: Int.MAX_VALUE),
+            (record.space.memberCount ?: 0) < minOf(record.policy.memberLimit ?: spaces.maxMembers, spaces.maxMembers),
         ) { CommunityFailure(409, "COMMUNITY_SPACE_FULL") }
     }
 
@@ -74,19 +69,32 @@ class AdmissionService(
         user: UUID,
         approve: Boolean,
     ): Admission {
-        val record = locked(space)
+        if (approve) {
+            access.checkManager(space, user, Permission.JOIN_REQUEST_REVIEW)
+            val row = store.find(id, false)?.takeIf { it.spaceId == space } ?: throw missingRequest()
+            social.verify(user, row.userId, missingRequest())
+        }
+        return store.atomic { reviewLocked(space, id, user, approve) }
+    }
+
+    private fun reviewLocked(
+        space: UUID,
+        id: UUID,
+        user: UUID,
+        approve: Boolean,
+    ): Admission {
+        spaces.lock(space)
         val request = store.find(id, false)?.takeIf { it.spaceId == space }
-        if (approve || request?.userId != user) access.read(space, user, Permission.JOIN_REQUEST_REVIEW)
+        val cancel = !approve && request?.userId == user
+        val manager = if (cancel) null else access.write(space, user)
+        val actor = manager?.let { ActorContext.roleHolder(it.space, it.require(Permission.JOIN_REQUEST_REVIEW)) }
         val row = request ?: throw missingRequest()
-        val cancel = !approve && user == row.userId
-        val actor = if (cancel) ActorContext.user(user) else actor(space, user, Permission.JOIN_REQUEST_REVIEW)
-        if (approve) social.verify(user, row.userId, missingRequest())
         if (row.status != "PENDING") {
             ensure(!approve || row.status == "APPROVED") { CommunityFailure(409, "COMMUNITY_JOIN_REQUEST_NOT_PENDING") }
             return row
         }
         return if (approve) {
-            approve(record, row.copy(actor = actor))
+            approve(requireNotNull(manager).record, row.copy(actor = actor))
         } else {
             store.save(
                 row.copy(
@@ -132,6 +140,7 @@ class AdmissionService(
                 record.space.policyVersion,
             )
         members.insert(member)
+        store.closeAlternatives(row, member.joinedAt)
         val invitation = via == JoinedVia.INVITATION
         outbox.append(
             CommunityEvents.memberJoined(
@@ -150,17 +159,30 @@ class AdmissionService(
         key: RequestKey,
         input: InviteInput,
     ): Issued {
-        val record = locked(space)
+        access.checkManager(space, key.userId, Permission.INVITATION_ISSUE)
+        val missing = CommunityFailure(404, "COMMUNITY_INVITEE_NOT_FOUND")
+        social.verify(key.userId, input.inviteeId, missing)
+        ensure(store.known(input.inviteeId)) { missing }
+        return store.atomic { issueLocked(space, key, input) }
+    }
+
+    private fun issueLocked(
+        space: UUID,
+        key: RequestKey,
+        input: InviteInput,
+    ): Issued {
+        val record = access.write(space, key.userId).record
         val issuer = actor(space, key.userId, Permission.INVITATION_ISSUE)
-        social.verify(key.userId, input.inviteeId, CommunityFailure(404, "COMMUNITY_INVITEE_NOT_FOUND"))
         return keys.once(key, listOf(space, input), Issued::class.java) {
             ensure(members.find(space, input.inviteeId) == null) { CommunityFailure(409, "COMMUNITY_ALREADY_MEMBER") }
             val existing = store.pending(space, input.inviteeId, true)
             if (existing != null) return@once Issued(existing, false)
-            require(ttl.isPositive)
             val now = currentTime()
+            val expires = now.plus(spaces.invitationTtl)
             val row =
-                store.save(Admission(store.next(), space, input.inviteeId, now, now.plus(ttl), issuer, input.message))
+                store.save(
+                    Admission(store.next(), space, input.inviteeId, now, expires, issuer, input.message),
+                )
             outbox.append(
                 CommunityEvent(
                     "community.membership.invitation-created.v1",
@@ -191,9 +213,17 @@ class AdmissionService(
         id: UUID,
         user: UUID,
     ): Membership {
-        val record = locked(recipient(id, user).spaceId)
-        val row = recipient(id, user)
-        social.verify(user, requireNotNull(row.actor).executedBy.id, missingInvitation())
+        val invitation = recipient(id, user)
+        social.verify(user, requireNotNull(invitation.actor).executedBy.id, missingInvitation())
+        return store.atomic { acceptLocked(invitation, user) }
+    }
+
+    private fun acceptLocked(
+        invitation: Admission,
+        user: UUID,
+    ): Membership {
+        val record = locked(invitation.spaceId)
+        val row = recipient(invitation.id, user)
         row.acceptance?.let { return it }
         ensure(!row.expired() && row.status == "PENDING") { notPending() }
         val member = join(record, row, JoinedVia.INVITATION)
@@ -201,6 +231,7 @@ class AdmissionService(
         return member
     }
 
+    @Transactional
     fun dismiss(
         id: UUID,
         user: UUID,
@@ -208,7 +239,7 @@ class AdmissionService(
     ) {
         val target = space ?: recipient(id, user).spaceId
         if (space != null) {
-            locked(space)
+            access.write(space, user)
             actor(space, user, Permission.INVITATION_ISSUE)
         } else {
             spaces.lock(target)

@@ -17,9 +17,9 @@ class AdmissionLists(
     ): Page<Map<String, Any?>> {
         access.read(space, user, Permission.JOIN_REQUEST_REVIEW)
         val rows =
-            collect(page, false, space, null) { batch ->
-                val matches = batch.filter { status == null || it.status == status.name }
-                val allowed = social.visible(user, matches.map { it.userId })
+            collect(page, false, space, null, status?.name) { batch ->
+                val matches = batch
+                val allowed = social.visible(user, matches.map { it.userId }) ?: return@collect null
                 matches.filter { it.userId in allowed }
             }
         return Page(rows.items.map(Admission::request), rows.nextCursor, rows.hasNext)
@@ -34,13 +34,14 @@ class AdmissionLists(
         if (space != null) access.read(space, user, Permission.INVITATION_LIST)
         val recipient = user.takeIf { space == null }
         val rows =
-            collect(page, true, space, recipient) { batch ->
+            collect(page, true, space, recipient, status?.name) { batch ->
                 val matches =
                     batch
                         .map { if (it.expired()) it.copy(status = "EXPIRED") else it }
                         .filter { status == null || it.status == status.name }
                 if (space != null) return@collect matches
-                val allowed = social.visible(user, matches.map { requireNotNull(it.actor).executedBy.id })
+                val issuers = matches.map { requireNotNull(it.actor).executedBy.id }
+                val allowed = social.visible(user, issuers) ?: return@collect null
                 matches.filter { it.actor?.executedBy?.id in allowed }
             }
         return Page(rows.items.map(Admission::invitation), rows.nextCursor, rows.hasNext)
@@ -52,15 +53,18 @@ class AdmissionLists(
         invite: Boolean,
         space: UUID?,
         user: UUID?,
-        visible: (List<Admission>) -> List<Admission>,
+        status: String?,
+        visible: (List<Admission>) -> List<Admission>?,
     ): Page<Admission> {
         val result = mutableListOf<Admission>()
         var after = page.after
-        while (result.size <= page.limit) {
-            val batch = store.rows(invite, space, user, after = after)
-            result.addAll(visible(batch))
-            if (batch.size < 100) break
-            after = batch.last().position()
+        var more = true
+        while (more && result.size <= page.limit) {
+            val batch = store.rows(invite, space, user, after = after, status = status)
+            val accepted = visible(batch) ?: break
+            result.addAll(accepted)
+            more = batch.size == 100
+            after = batch.lastOrNull()?.position()
         }
         return page.page(result, Admission::position)
     }
