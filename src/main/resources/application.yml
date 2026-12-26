@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: community-service
+  datasource:
+    url: ${COMMUNITY_DB_URL}
+    username: ${COMMUNITY_DB_USER}
+    password: ${COMMUNITY_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${COMMUNITY_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        # The outbox relay requires 16 * max.block.ms + delivery.timeout.ms < 120000.
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+        max.block.ms: 5000
+  task:
+    scheduling:
+      pool:
+        # A blocked outbox relay must not delay the space schedule.
+        size: 2
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# Values without a default are operating settings that the contract leaves open. Startup fails while one is missing.
+community:
+  security:
+    issuer: ${COMMUNITY_JWT_ISSUER}
+    jwk-set-uri: ${COMMUNITY_JWT_JWK_SET_URI:}
+  global-space-id: ${COMMUNITY_GLOBAL_SPACE_ID}
+  system-principal-id: ${COMMUNITY_SYSTEM_PRINCIPAL_ID}
+  crew:
+    max-open-per-user: ${COMMUNITY_CREW_MAX_OPEN_PER_USER}
+  space:
+    member-limit:
+      max: ${COMMUNITY_SPACE_MEMBER_LIMIT_MAX}
+      default: ${COMMUNITY_SPACE_MEMBER_LIMIT_DEFAULT}
+  # Phase 2 paths (D-V41-92). Turning one on fails startup until its implementation exists.
+  opening:
+    channel: false
+    entitlement-item: false
+    ai-event: false
+  nested-spaces: false
+  external-binding: false
