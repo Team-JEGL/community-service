@@ -61,7 +61,8 @@ class ProfileKafkaTest : CommunityApiTest() {
             publish(failed)
             val beyondDefaultRetries = 11L
             await().atMost(35, TimeUnit.SECONDS).until {
-                db.sql("SELECT last_value FROM profile_attempt").query(Long::class.java).single() >= beyondDefaultRetries
+                val attempts = db.sql("SELECT last_value FROM profile_attempt").query(Long::class.java).single()
+                attempts >= beyondDefaultRetries
             }
             assertThat(known(failed)).isFalse()
         } finally {
