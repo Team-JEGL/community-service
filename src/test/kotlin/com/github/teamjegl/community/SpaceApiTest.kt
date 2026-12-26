@@ -219,11 +219,11 @@ class SpaceApiTest : CommunityApiTest() {
             val writes =
                 listOf(
                     rename(id, user),
-                    // The contract's error table names this 409, although the operation does not list it.
-                    patchPolicy(id, user, declared = false),
+                    patchPolicy(id, user),
                     call("removeSpaceMember", "DELETE", "/api/v1/spaces/$id/members/$member", user),
                     changeRole(id, user, member),
                 )
+            assertThat(writes.map { it.status }).containsOnly(409)
             assertThat(writes.map { it.code }).containsOnly("COMMUNITY_SPACE_STATUS_CONFLICT")
         }
 
@@ -292,8 +292,7 @@ class SpaceApiTest : CommunityApiTest() {
         user: UUID,
         body: String = """{"joinPolicy":"OPEN"}""",
         ifMatch: String? = null,
-        declared: Boolean = true,
-    ) = call("updateSpacePolicy", "PATCH", "/api/v1/spaces/$id/policy", user, body, ifMatch(ifMatch), declared)
+    ) = call("updateSpacePolicy", "PATCH", "/api/v1/spaces/$id/policy", user, body, ifMatch(ifMatch))
 
     private fun ifMatch(value: String?) = value?.let { mapOf("If-Match" to it) }.orEmpty()
 

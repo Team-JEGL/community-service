@@ -12,6 +12,15 @@ import java.util.concurrent.Executors
 
 class MembershipApiTest : CommunityApiTest() {
     @Test
+    fun `removing a member with a malformed user UUID returns a validation error`() {
+        val owner = newId()
+        val id = crew(owner)
+        val response = call("removeSpaceMember", "DELETE", "/api/v1/spaces/$id/members/not-a-uuid", owner)
+        assertThat(response.status).isEqualTo(400)
+        assertThat(response.code).isEqualTo("VALIDATION_FAILED")
+    }
+
+    @Test
     fun `members see roles and each other`() {
         val owner = newId()
         val id = crew(owner)
