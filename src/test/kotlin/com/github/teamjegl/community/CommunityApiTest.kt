@@ -172,7 +172,7 @@ abstract class CommunityApiTest {
         parent: String = GLOBAL,
         method: String = "PERMISSION",
         extra: String = "",
-        policy: String = """{"joinPolicy":"APPROVAL_REQUIRED","memberLimit":30,"discoveryPolicy":"C1P04_DISCOVERY_A"}""",
+        policy: String = DEFAULT_POLICY,
     ) = """{"type":"$type","parentId":"$parent","name":"Weekend hikers","method":"$method",$extra
         "initialPolicy":$policy}"""
 
@@ -182,6 +182,8 @@ abstract class CommunityApiTest {
         const val MAX_CREWS = 3
         const val MAX_MEMBERS = 50
         const val DEFAULT_MEMBERS = 20
+        private const val DEFAULT_POLICY =
+            """{"joinPolicy":"APPROVAL_REQUIRED","memberLimit":30,"discoveryPolicy":"C1P04_DISCOVERY_A"}"""
         private val client = HttpClient.newHttpClient()
         private val ids = UuidV7Generator()
 

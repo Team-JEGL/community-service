@@ -11,10 +11,13 @@ data class VisibleSpace(
     val space: CommunitySpace get() = record.space
 
     /** The membership when its role holds [permission]. GLOBAL has no roles, so nothing is permitted there. */
-    fun require(permission: Permission): Membership = membership?.takeIf { permission in it.role.permissions } ?: throw permissionDenied()
+    fun require(permission: Permission): Membership {
+        val permitted = membership?.takeIf { permission in it.role.permissions }
+        return permitted ?: throw permissionDenied()
+    }
 }
 
-/** Decides what a user may see and do, in the order of ACCESS_DECISION 2: existence, status, membership, permission. */
+/** Decides what a user may see and do, following ACCESS_DECISION chapter 2. */
 @Component
 class SpaceAccess(
     private val spaces: SpaceStore,

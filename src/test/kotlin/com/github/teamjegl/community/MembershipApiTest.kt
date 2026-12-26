@@ -16,7 +16,8 @@ class MembershipApiTest : CommunityApiTest() {
         val id = crew(owner)
         val member = member(id)
         val roles = call("listSpaceRoles", "GET", "/api/v1/spaces/$id/roles", member)
-        assertThat(roles.body!!["items"].map { it["roleKey"].stringValue() }).containsExactly("OWNER", "ADMIN", "MEMBER")
+        assertThat(roles.body!!["items"].values().map { it["roleKey"].stringValue() })
+            .containsExactly("OWNER", "ADMIN", "MEMBER")
 
         val seen = call("getSpaceMembership", "GET", "/api/v1/spaces/$id/members/$owner", member)
         assertThat(seen.text("/role")).isEqualTo("OWNER")
@@ -38,7 +39,7 @@ class MembershipApiTest : CommunityApiTest() {
         do {
             val suffix = cursor?.let { "&cursor=$it" }.orEmpty()
             val page = call("listSpaceMembers", "GET", "/api/v1/spaces/$id/members?limit=2$suffix", owner)
-            seen += page.body!!["items"].map { it["userId"].stringValue() }
+            seen += page.body!!["items"].values().map { it["userId"].stringValue() }
             cursor = page.text("/nextCursor")
             assertThat(page.body["hasNext"].booleanValue()).isEqualTo(cursor != null)
         } while (cursor != null)
@@ -54,7 +55,7 @@ class MembershipApiTest : CommunityApiTest() {
 
         fun list(query: String) = call("listMySpaces", "GET", "/api/v1/me/spaces$query", user)
 
-        fun ids(response: ApiResponse) = response.body!!["items"].map { it.at("/space/spaceId").stringValue() }
+        fun ids(response: ApiResponse) = response.body!!["items"].values().map { it.at("/space/spaceId").stringValue() }
         assertThat(ids(list(""))).containsExactly("$last", "$channel", "$first")
         assertThat(ids(list("?type=CREW"))).containsExactly("$last", "$first")
         val page = list("?limit=1")

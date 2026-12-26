@@ -45,7 +45,10 @@ class OpeningService(
     fun get(
         openingId: UUID,
         userId: UUID,
-    ): SpaceOpening = openings.find(openingId)?.takeIf { it.requestedBy.executedBy.id == userId } ?: throw openingNotFound()
+    ): SpaceOpening {
+        val opening = openings.find(openingId)
+        return opening?.takeIf { it.requestedBy.executedBy.id == userId } ?: throw openingNotFound()
+    }
 
     /** The answer does not depend on whether the parent exists, so it reveals nothing about other spaces. */
     private fun requirePhaseOne(request: OpeningRequest) {

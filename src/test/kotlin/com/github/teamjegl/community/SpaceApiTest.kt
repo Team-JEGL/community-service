@@ -125,7 +125,7 @@ class SpaceApiTest : CommunityApiTest() {
         // Repeating the same values is not a change.
         assertThat(patchPolicy(id, owner, body).body).isEqualTo(updated.body)
         val event = events(id).filter { it["type"].stringValue() == "community.policy.updated.v1" }.single()
-        assertThat(event.at("/data/changedFields").map { it.stringValue() })
+        assertThat(event.at("/data/changedFields").values().map { it.stringValue() })
             .containsExactly("joinPolicy", "memberLimit")
     }
 

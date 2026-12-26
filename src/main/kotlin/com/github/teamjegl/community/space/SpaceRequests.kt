@@ -86,14 +86,14 @@ private fun validateReferences(
             OpeningMethod.AI_EVENT -> "aiEventRef"
         }
     listOf("entitlementItemRef", "aiEventRef").forEach { name ->
-        if (name != expected && fields.has(name)) throw invalid(fields.pointer(name), "NOT_ALLOWED")
+        ensure(name == expected || !fields.has(name)) { invalid(fields.pointer(name), "NOT_ALLOWED") }
     }
     if (expected == null) return
     val reference = fields.child(expected, setOf("namespace", "type", "id"))
     listOf("namespace", "type").forEach {
-        if (!referenceName.matches(reference.text(it))) throw invalid(reference.pointer(it), "PATTERN")
+        ensure(referenceName.matches(reference.text(it))) { invalid(reference.pointer(it), "PATTERN") }
     }
-    if (length(reference.text("id")) !in 1..MAX_REFERENCE_ID_LENGTH) throw invalid(reference.pointer("id"), "LENGTH")
+    ensure(length(reference.text("id")) in 1..MAX_REFERENCE_ID_LENGTH) { invalid(reference.pointer("id"), "LENGTH") }
 }
 
 /** Merge patch of a space. A null member means that the patch leaves the field alone. */
@@ -127,10 +127,10 @@ class SpacePatch(
             )
         if (patched.scheduledStartAt != space.scheduledStartAt) {
             // The start time only has a meaning until the space starts.
-            if (space.status != SpaceStatus.SCHEDULED) throw statusConflict()
-            if (patched.scheduledStartAt == null) throw invalid("/scheduledStartAt", "REQUIRED")
+            ensure(space.status == SpaceStatus.SCHEDULED) { statusConflict() }
+            ensure(patched.scheduledStartAt != null) { invalid("/scheduledStartAt", "REQUIRED") }
         }
-        if (patched.temporary && patched.scheduledEndAt == null) throw invalid("/scheduledEndAt", "REQUIRED")
+        ensure(!patched.temporary || patched.scheduledEndAt != null) { invalid("/scheduledEndAt", "REQUIRED") }
         val rescheduled =
             patched.scheduledStartAt != space.scheduledStartAt || patched.scheduledEndAt != space.scheduledEndAt
         if (rescheduled) requireValidSchedule(patched.scheduledStartAt, patched.scheduledEndAt, now)
@@ -204,10 +204,10 @@ private fun discoveryPolicy(fields: JsonFields): String =
 /** SpaceName of the contract: ECMA-262 `^\S(.*\S)?$` with 1 to 50 code points. */
 private fun name(fields: JsonFields): String =
     fields.text("name").also {
-        if (length(it) !in 1..MAX_NAME_LENGTH) throw invalid(fields.pointer("name"), "LENGTH")
-        if (blank(it.first()) || blank(it.last()) || it.any { char -> char.isISOControl() || char in lineSeparators }) {
-            throw invalid(fields.pointer("name"), "PATTERN")
-        }
+        ensure(length(it) in 1..MAX_NAME_LENGTH) { invalid(fields.pointer("name"), "LENGTH") }
+        val padded = blank(it.first()) || blank(it.last())
+        val singleLine = it.none { char -> char.isISOControl() || char in lineSeparators }
+        ensure(!padded && singleLine) { invalid(fields.pointer("name"), "PATTERN") }
     }
 
 private fun blank(char: Char) = char.isWhitespace() || char == BYTE_ORDER_MARK

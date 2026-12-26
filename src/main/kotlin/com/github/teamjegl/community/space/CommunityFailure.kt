@@ -12,6 +12,14 @@ class CommunityFailure(
     val error: FieldError? = null,
 ) : RuntimeException(code)
 
+/** Stops the request with [failure] unless [condition] holds. */
+inline fun ensure(
+    condition: Boolean,
+    failure: () -> CommunityFailure,
+) {
+    if (!condition) throw failure()
+}
+
 fun invalid(
     pointer: String,
     code: String,

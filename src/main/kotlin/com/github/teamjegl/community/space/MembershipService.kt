@@ -56,7 +56,7 @@ class MembershipService(
         val target = memberships.find(spaceId, memberId) ?: throw membershipNotFound()
         val allowed =
             actor.role == SpaceRole.OWNER || (target.role == SpaceRole.MEMBER && role == SpaceRole.ADMIN)
-        if (!allowed) throw permissionDenied()
+        ensure(allowed) { permissionDenied() }
         if (target.role == role) return target
         return if (role == SpaceRole.OWNER) {
             transferOwnership(visible, target)
@@ -103,7 +103,7 @@ class MembershipService(
         val visible = access.write(spaceId, userId)
         if (memberId == userId) {
             val member = visible.membership ?: throw permissionDenied()
-            if (member.role == SpaceRole.OWNER) throw lastManager()
+            ensure(member.role != SpaceRole.OWNER) { lastManager() }
             end(visible.space, member, removedBy = null)
             return
         }
@@ -112,7 +112,7 @@ class MembershipService(
         val target = memberships.find(spaceId, memberId) ?: return
         val allowed =
             target.role == SpaceRole.MEMBER || (actor.role == SpaceRole.OWNER && target.role == SpaceRole.ADMIN)
-        if (!allowed) throw permissionDenied()
+        ensure(allowed) { permissionDenied() }
         end(visible.space, target, removedBy = ActorContext.roleHolder(visible.space, actor))
     }
 

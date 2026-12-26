@@ -34,8 +34,19 @@ object OpenApiContract {
                 .path(method)
                 .path("responses")
                 .path(status.toString())
-        if (response.isMissingNode) return listOf("$operationId does not declare $status")
-        if (status == 204) return if (body.isEmpty()) emptyList() else listOf("204 must not have a body")
+        return when {
+            response.isMissingNode -> listOf("$operationId does not declare $status")
+            status == 204 -> if (body.isEmpty()) emptyList() else listOf("204 must not have a body")
+            else -> bodyErrors(path, method, status, body)
+        }
+    }
+
+    private fun bodyErrors(
+        path: String,
+        method: String,
+        status: Int,
+        body: String,
+    ): List<String> {
         val pointer =
             if (status >= 400) {
                 "/components/schemas/Problem"
@@ -50,8 +61,9 @@ object OpenApiContract {
         document
             .path("paths")
             .properties()
-            .flatMap { (path, item) -> item.properties().map { (method, operation) -> Triple(path, method, operation) } }
-            .single { (_, _, operation) -> operation.path("operationId").asText() == operationId }
+            .flatMap { (path, item) ->
+                item.properties().map { (method, operation) -> Triple(path, method, operation) }
+            }.single { (_, _, operation) -> operation.path("operationId").asText() == operationId }
             .let { (path, method) -> path to method }
 }
 
