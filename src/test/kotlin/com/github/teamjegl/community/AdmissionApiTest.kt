@@ -174,4 +174,29 @@ class AdmissionApiTest : CommunityApiTest() {
         MockSocial.modes.remove(owner)
         assertThat(invite(space).status).isEqualTo(201)
     }
+
+    @Test
+    fun `approval and acceptance cannot both create membership`() {
+        val space = crew(owner)
+        val request = apply(space).text("/joinRequestId")
+        val invitation = invite(space).text("/invitationId")
+        val url = "/api/v1/spaces/$space/join-requests/$request/approval"
+        val review = CompletableFuture.supplyAsync { call("approveSpaceJoinRequest", "POST", url, owner) }
+        val acceptance = call("acceptSpaceInvitation", "POST", "$mine/$invitation/acceptance", user)
+        assertThat(listOf(review.join().status, acceptance.status)).containsExactlyInAnyOrder(200, 409)
+        assertThat(events(space).count { it["type"].stringValue().endsWith("member-joined.v1") }).isEqualTo(2)
+    }
+
+    @Test
+    fun `revocation cannot undo a committed acceptance`() {
+        val space = crew(owner)
+        val id = invite(space).text("/invitationId")
+        val url = "/api/v1/spaces/$space/invitations"
+        val revoke = CompletableFuture.supplyAsync { call("revokeSpaceInvitation", "DELETE", "$url/$id", owner) }
+        val acceptance = call("acceptSpaceInvitation", "POST", "$mine/$id/acceptance", user)
+        assertThat(revoke.join().status).isEqualTo(204)
+        assertThat(acceptance.status).isIn(200, 409)
+        val expected = if (acceptance.status == 200) "ACCEPTED" else "REVOKED"
+        assertThat(call("listSpaceInvitations", "GET", url, owner).text("/items/0/status")).isEqualTo(expected)
+    }
 }

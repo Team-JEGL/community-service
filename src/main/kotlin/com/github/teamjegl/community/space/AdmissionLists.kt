@@ -16,11 +16,11 @@ class AdmissionLists(
         page: PageRequest,
     ): Page<Map<String, Any?>> {
         access.read(space, user, Permission.JOIN_REQUEST_REVIEW)
+        val deadline = social.deadline()
         val rows =
             collect(page, false, space, null, status?.name) { batch ->
-                val matches = batch
-                val allowed = social.visible(user, matches.map { it.userId }) ?: return@collect null
-                matches.filter { it.userId in allowed }
+                val allowed = social.visible(user, batch.map { it.userId }, deadline) ?: return@collect null
+                batch.filter { it.userId in allowed }
             }
         return Page(rows.items.map(Admission::request), rows.nextCursor, rows.hasNext)
     }
@@ -33,6 +33,7 @@ class AdmissionLists(
     ): Page<Map<String, Any?>> {
         if (space != null) access.read(space, user, Permission.INVITATION_LIST)
         val recipient = user.takeIf { space == null }
+        val deadline = social.deadline()
         val rows =
             collect(page, true, space, recipient, status?.name) { batch ->
                 val matches =
@@ -41,7 +42,7 @@ class AdmissionLists(
                         .filter { status == null || it.status == status.name }
                 if (space != null) return@collect matches
                 val issuers = matches.map { requireNotNull(it.actor).executedBy.id }
-                val allowed = social.visible(user, issuers) ?: return@collect null
+                val allowed = social.visible(user, issuers, deadline) ?: return@collect null
                 matches.filter { it.actor?.executedBy?.id in allowed }
             }
         return Page(rows.items.map(Admission::invitation), rows.nextCursor, rows.hasNext)

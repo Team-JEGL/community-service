@@ -28,17 +28,23 @@ class SocialLookup(
         if (target !in visible) throw missing
     }
 
+    fun deadline() = System.nanoTime() + timeout.toNanos()
+
     fun visible(
         viewer: UUID,
         targets: List<UUID>,
-    ): Set<UUID>? = if (targets.isEmpty()) emptySet() else lookup(viewer, targets.distinct())?.toSet()
+        deadline: Long,
+    ): Set<UUID>? = if (targets.isEmpty()) emptySet() else lookup(viewer, targets.distinct(), deadline)?.toSet()
 
-    private fun send(request: HttpRequest): HttpResponse<ByteArray> {
+    private fun send(
+        request: HttpRequest,
+        deadline: Long,
+    ): HttpResponse<ByteArray> {
         val maxBytes = 65536L
         val handler = HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), maxBytes)
         val future = client.sendAsync(request, handler)
         return try {
-            future.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+            future.get(deadline - System.nanoTime(), java.util.concurrent.TimeUnit.NANOSECONDS)
         } finally {
             if (!future.isDone) future.cancel(true)
         }
@@ -47,6 +53,7 @@ class SocialLookup(
     private fun lookup(
         viewer: UUID,
         targets: List<UUID>,
+        deadline: Long = deadline(),
     ): List<UUID>? =
         runCatching {
             require(token.isNotBlank() && base.isNotBlank())
@@ -56,12 +63,12 @@ class SocialLookup(
             val request =
                 HttpRequest
                     .newBuilder(uri)
-                    .timeout(timeout)
+                    .timeout(Duration.ofNanos(deadline - System.nanoTime()))
                     .header("Authorization", "Bearer $token")
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                     .build()
-            val response = send(request)
+            val response = send(request, deadline)
             val ok = 200
             require(response.statusCode() == ok)
             val items = mapper.readTree(response.body()).required("items")
