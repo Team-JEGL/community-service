@@ -45,6 +45,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-kafka")
     // The published envelope and reference schemas that the community event schemas point to.
     testImplementation("com.github.teamjegl:common-contracts:1.7.0")
     testImplementation("com.networknt:json-schema-validator:2.0.8")
