@@ -197,7 +197,8 @@ abstract class CommunityApiTest {
             registry.add("community.security.jwk-set-uri", MockIssuer::jwks)
             registry.add("community.kafka.enabled") { false }
             registry.add("community.social.base-url") { MockSocial.url }
-            registry.add("community.social.token") { "mock-service" }
+            registry.add("community.social.token-url") { "${MockSocial.url}/oauth2/token" }
+            registry.add("community.social.client-secret") { MockSocial.clientSecret }
             registry.add("community.schedule.enabled") { false }
             registry.add("community.global-space-id") { GLOBAL }
             registry.add("community.system-principal-id") { SYSTEM }

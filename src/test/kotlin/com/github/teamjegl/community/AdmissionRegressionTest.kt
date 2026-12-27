@@ -35,7 +35,6 @@ class AdmissionRegressionTest : CommunityApiTest() {
         owner,
         "{\"inviteeId\":\"$who\",\"message\":\"$msg\"}",
         key(),
-        declared = false,
     )
 
     private fun close(space: UUID) =

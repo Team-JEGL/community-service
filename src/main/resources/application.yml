@@ -44,6 +44,15 @@ community:
   security:
     issuer: ${COMMUNITY_JWT_ISSUER}
     jwk-set-uri: ${COMMUNITY_JWT_JWK_SET_URI:}
+  # Block checks for invitations and join approvals. Until these are set, those requests return 503.
+  social:
+    base-url: ${COMMUNITY_SOCIAL_BASE_URL:}
+    token-url: ${COMMUNITY_SOCIAL_TOKEN_URL:}
+    client-id: ${COMMUNITY_SOCIAL_CLIENT_ID:svc-community}
+    # Private RSA JWK with a kid, used to sign client assertions. It is never sent.
+    client-secret: ${COMMUNITY_SOCIAL_CLIENT_SECRET:}
+    # Comma-separated exact host names that base-url may reach over plain HTTP.
+    http-hosts: ${COMMUNITY_SOCIAL_HTTP_HOSTS:}
   global-space-id: ${COMMUNITY_GLOBAL_SPACE_ID}
   system-principal-id: ${COMMUNITY_SYSTEM_PRINCIPAL_ID}
   crew:
