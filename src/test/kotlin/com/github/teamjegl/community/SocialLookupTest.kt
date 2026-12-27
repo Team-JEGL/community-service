@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.net.URLDecoder
+import java.net.http.HttpRequest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -34,6 +35,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Token issue, renewal and failure handling against local HTTP servers, without the application or a database. */
@@ -106,6 +108,14 @@ class SocialLookupTest {
         value: String,
         seconds: Long = 900,
     ) = """{"access_token":"$value","token_type":"Bearer","expires_in":$seconds}"""
+
+    @Test
+    fun `expired deadline times out before building the request`() {
+        val http = SocialHttp(emptyList())
+        // Building this request would fail because it has no URI.
+        assertThatThrownBy { http.send(HttpRequest.newBuilder(), System.nanoTime()) }
+            .isInstanceOf(TimeoutException::class.java)
+    }
 
     @Test
     fun `requests one scope with a signed assertion`() {

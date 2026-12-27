@@ -129,7 +129,7 @@ internal fun databaseUnavailable(failure: Exception): Boolean =
         is TransactionTimedOutException,
         is DataAccessResourceFailureException,
         is TransientDataAccessResourceException,
-        -> true
+        -> sqlStates(failure).none { it.startsWith("54") }
 
         // The pool closes a lost connection, so the rollback fails without an SQLSTATE and hides the first error.
         is TransactionSystemException -> disconnected(failure.applicationException) || disconnected(failure.cause)
@@ -137,8 +137,9 @@ internal fun databaseUnavailable(failure: Exception): Boolean =
         else -> false
     }
 
-private fun disconnected(failure: Throwable?): Boolean =
+private fun sqlStates(failure: Throwable?) =
     generateSequence(failure) { it.cause }
         .filterIsInstance<SQLException>()
         .mapNotNull { it.sqlState }
-        .any { it.startsWith("08") || it in shutdownStates }
+
+private fun disconnected(failure: Throwable?) = sqlStates(failure).any { it.startsWith("08") || it in shutdownStates }
