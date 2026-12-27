@@ -24,7 +24,7 @@ Team-JEGL의 공간(Community) 서비스입니다. 공간·정책·역할·멤�
 
 ## 실행
 
-Java 25, PostgreSQL 18, Kafka가 필요합니다. 먼저 `platform-common` 저장소에서 `./gradlew publishToMavenLocal`로 공통 모듈(`common-contracts` 1.7.0 포함)을 게시합니다.
+Java 25, PostgreSQL 19, Kafka가 필요합니다. 먼저 `platform-common` 저장소에서 `./gradlew publishToMavenLocal`로 공통 모듈(`common-contracts` 1.7.0 포함)을 게시합니다.
 
 | 환경 변수 | 용도 |
 | --- | --- |
