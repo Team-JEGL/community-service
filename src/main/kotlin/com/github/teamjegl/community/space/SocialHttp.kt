@@ -8,6 +8,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** Messages stay empty: only the status or the exception type may reach the logs. */
 class SocialStatusException(
@@ -21,7 +22,12 @@ class SocialConfigurationException : RuntimeException()
 class SocialHttp(
     @Value("\${community.social.http-hosts:}") private val httpHosts: List<String>,
 ) {
-    private val client = HttpClient.newBuilder().connectTimeout(timeout).build()
+    private val client =
+        HttpClient
+            .newBuilder()
+            .connectTimeout(timeout)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()
 
     init {
         require(httpHosts.all(hostName::matches)) {
@@ -54,7 +60,8 @@ class SocialHttp(
         request: HttpRequest.Builder,
         deadline: Long,
     ): ByteArray {
-        val remaining = Duration.ofNanos(maxOf(1, deadline - System.nanoTime()))
+        val remaining = Duration.ofNanos(deadline - System.nanoTime())
+        if (!remaining.isPositive) throw TimeoutException()
         val handler = HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_RESPONSE_BYTES)
         val future = client.sendAsync(request.timeout(remaining).build(), handler)
         val response =
