@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -21,7 +22,13 @@ import java.util.UUID
 
 /** One PostgreSQL container for the whole test JVM. */
 object TestDatabase {
-    val postgres: PostgreSQLContainer by lazy { PostgreSQLContainer("postgres:18.7").apply { start() } }
+    // Same image as the infrastructure repository's compose.data.yaml.
+    private val image =
+        DockerImageName
+            .parse("postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e")
+            .asCompatibleSubstituteFor("postgres")
+
+    val postgres: PostgreSQLContainer by lazy { PostgreSQLContainer(image).apply { start() } }
 }
 
 data class ApiResponse(
