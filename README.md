@@ -54,7 +54,7 @@ Docker를 사용할 수 있는 환경에서 `./gradlew build`를 실행하면 Po
 
 - 초대 만료는 발송 시점의 `community.invitation.ttl`(기본 P7D)을 적용합니다. 만료된 초대는 조회 즉시 EXPIRED로 표시합니다.
 - 차단 조회에는 `community.social.base-url`(HTTPS, 테스트는 로컬 루프백)과 `community.social.token`(외부에서 공급하는 단기 서비스 토큰)이 필요합니다. 토큰 발급·갱신은 구현 범위 밖입니다. 사용자 토큰은 전달하지 않습니다. 값이 없거나 조회가 실패하면 발송·수락·승인은 503과 Retry-After로 응답하고, 신청 목록과 받은 초대 목록은 확인하지 못한 항목을 제외합니다.
-- ai-team 53489bd의 community-v0.2.0은 svc-community에 social-service 대상 `social.relationship.internal:read`만 지정합니다. auth 895c4c7에는 발급 매핑이 없고 social db56d8b의 허용 목록에도 없습니다. 실제 연동 전 두 서비스의 선행 작업이 필요합니다.
+- social-service의 내부 관계 조회는 svc-community에 `social.relationship.internal:read`만 허용합니다. 발급 매핑(auth-service #35)과 호출 허용 목록(social-service #7)은 각 저장소에 병합됐습니다. 두 변경의 배포와 svc-community 운영 등록은 아직이며, 이 서비스에는 토큰 자동 갱신이 없습니다. 실제 연동 전에 모두 필요합니다.
 - `community.access:check`는 서비스 주체 전용입니다. 사용자·관리자 토큰으로 판정할 수 없습니다. GLOBAL은 SPACE_VIEW만 허용합니다. 관리자 상태 전이는 사용자 토큰의 `community.space:admin`, ADMIN 역할과 MFA를 검사합니다. 실제 계정 검증과 발급은 auth의 책임입니다.
 - 감사 레코드는 변경 및 outbox와 같은 트랜잭션에서 저장합니다. 자유 입력 사유는 검증 후 멱등 비교 해시에만 반영합니다. 감사에는 상태별 서버 사유 코드와 최초 이벤트 ID를 남깁니다.
 
@@ -62,4 +62,4 @@ Docker를 사용할 수 있는 환경에서 `./gradlew build`를 실행하면 Po
 
 `createSpaceJoinRequest`, `closeSpaceJoinRequest`, `approveSpaceJoinRequest`, `revokeSpaceInvitation`, `declineSpaceInvitation`, `acceptSpaceInvitation`의 UUID 오류는 ai-team PR #110에 따라 실제 HTTP 400 VALIDATION_FAILED 응답을 각 작업의 스키마로 검증합니다.
 
-Invitation.expiresAt 설명은 만료 후 거절·회수에 409를 요구하지만 두 DELETE 응답 목록에는 409가 없습니다. CT-16에 따른 종료 공간 관리자의 쓰기 충돌도 일부 DELETE에 409 선언이 없습니다. 계약 사본은 원본과 동일하게 유지합니다.
+만료된 초대의 거절·회수와 종료된 공간에서 관리자가 하는 초대 회수·가입 신청 거절은 409입니다(ai-team PR #111·#112). 요청 본문을 받는 8개 작업은 지원하지 않는 Content-Type을 415 UNSUPPORTED_MEDIA_TYPE으로 거부합니다(PR #112). 모두 실제 HTTP 응답을 계약으로 검증합니다. 계약 사본은 원본과 동일하게 유지합니다.

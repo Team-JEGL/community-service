@@ -90,8 +90,8 @@ class AdmissionApiTest : CommunityApiTest() {
         fun accept(id: UUID) = call("acceptSpaceInvitation", "POST", "$mine/$id/acceptance", user)
         assertThat(accept(old).status).isEqualTo(409)
         val revoke = "/api/v1/spaces/$space/invitations/$old"
-        assertThat(call("declineSpaceInvitation", "DELETE", "$mine/$old", user, declared = false).status).isEqualTo(409)
-        assertThat(call("revokeSpaceInvitation", "DELETE", revoke, owner, declared = false).status).isEqualTo(409)
+        assertThat(call("declineSpaceInvitation", "DELETE", "$mine/$old", user).status).isEqualTo(409)
+        assertThat(call("revokeSpaceInvitation", "DELETE", revoke, owner).status).isEqualTo(409)
         assertThat(call("listMySpaceInvitations", "GET", "$mine?status=EXPIRED", user).text("/items/0/status"))
             .isEqualTo("EXPIRED")
         val id = UUID.fromString(invite(space).text("/invitationId"))

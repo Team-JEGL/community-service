@@ -113,11 +113,12 @@ class AdmissionRegressionTest : CommunityApiTest() {
     fun `writes to closed space are 409 for its manager`() {
         val space = crew(owner)
         val inv = invite(space).text("/invitationId")
+        val request = apply(space, newId()).text("/joinRequestId")
         close(space)
-        val revoke =
-            call("revokeSpaceInvitation", "DELETE", "/api/v1/spaces/$space/invitations/$inv", owner, declared = false)
+        val revoke = call("revokeSpaceInvitation", "DELETE", "/api/v1/spaces/$space/invitations/$inv", owner)
+        val reject = call("closeSpaceJoinRequest", "DELETE", "/api/v1/spaces/$space/join-requests/$request", owner)
         val i = invite(space, newId())
-        assertThat(listOf(i.status to i.code, revoke.status to revoke.code))
+        assertThat(listOf(i, revoke, reject).map { it.status to it.code })
             .containsOnly(409 to "COMMUNITY_SPACE_STATUS_CONFLICT")
     }
 
