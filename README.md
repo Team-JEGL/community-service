@@ -58,6 +58,8 @@ Docker를 사용할 수 있는 환경에서 `./gradlew build`를 실행하면 Po
 - `community.access:check`는 서비스 주체 전용입니다. 사용자·관리자 토큰으로 판정할 수 없습니다. GLOBAL은 SPACE_VIEW만 허용합니다. 관리자 상태 전이는 사용자 토큰의 `community.space:admin`, ADMIN 역할과 MFA를 검사합니다. 실제 계정 검증과 발급은 auth의 책임입니다.
 - 감사 레코드는 변경 및 outbox와 같은 트랜잭션에서 저장합니다. 자유 입력 사유는 검증 후 멱등 비교 해시에만 반영합니다. 감사에는 상태별 서버 사유 코드와 최초 이벤트 ID를 남깁니다.
 
-### 계약 사본과의 차이
+### 오류 응답 계약
 
-`createSpaceJoinRequest`, `closeSpaceJoinRequest`, `approveSpaceJoinRequest`, `revokeSpaceInvitation`, `declineSpaceInvitation`, `acceptSpaceInvitation`에는 UUID 오류의 400 선언이 없습니다. 구현은 C1과 같이 400 VALIDATION_FAILED로 처리합니다. Invitation.expiresAt 설명은 만료 후 거절·회수에 409를 요구하지만 두 DELETE 응답 목록에는 409가 없습니다. CT-16에 따른 종료 공간 관리자의 쓰기 충돌도 일부 DELETE에 409 선언이 없습니다. 계약 사본은 원본과 동일하게 유지합니다.
+`createSpaceJoinRequest`, `closeSpaceJoinRequest`, `approveSpaceJoinRequest`, `revokeSpaceInvitation`, `declineSpaceInvitation`, `acceptSpaceInvitation`의 UUID 오류는 ai-team PR #110에 따라 실제 HTTP 400 VALIDATION_FAILED 응답을 각 작업의 스키마로 검증합니다.
+
+Invitation.expiresAt 설명은 만료 후 거절·회수에 409를 요구하지만 두 DELETE 응답 목록에는 409가 없습니다. CT-16에 따른 종료 공간 관리자의 쓰기 충돌도 일부 DELETE에 409 선언이 없습니다. 계약 사본은 원본과 동일하게 유지합니다.

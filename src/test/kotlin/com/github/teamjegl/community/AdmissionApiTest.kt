@@ -128,19 +128,19 @@ class AdmissionApiTest : CommunityApiTest() {
     }
 
     @Test
-    fun `six undeclared malformed UUID responses`() {
+    fun `six malformed UUID responses match the declared BadRequest schema`() {
         val path = "/api/v1/spaces/$GLOBAL"
         val routes =
             listOf(
-                "POST" to "/api/v1/spaces/bad/join-requests",
-                "DELETE" to "$path/join-requests/bad",
-                "POST" to "$path/join-requests/bad/approval",
-                "DELETE" to "$path/invitations/bad",
-                "DELETE" to "$mine/bad",
-                "POST" to "$mine/bad/acceptance",
+                Triple("createSpaceJoinRequest", "POST", "/api/v1/spaces/bad/join-requests"),
+                Triple("closeSpaceJoinRequest", "DELETE", "$path/join-requests/bad"),
+                Triple("approveSpaceJoinRequest", "POST", "$path/join-requests/bad/approval"),
+                Triple("revokeSpaceInvitation", "DELETE", "$path/invitations/bad"),
+                Triple("declineSpaceInvitation", "DELETE", "$mine/bad"),
+                Triple("acceptSpaceInvitation", "POST", "$mine/bad/acceptance"),
             )
-        routes.forEach { (method, url) ->
-            val result = call("", method, url, user, headers = key(), declared = false)
+        routes.forEach { (operation, method, url) ->
+            val result = call(operation, method, url, user, headers = key())
             assertThat(result.status).isEqualTo(400)
             assertThat(result.code).isEqualTo("VALIDATION_FAILED")
         }
