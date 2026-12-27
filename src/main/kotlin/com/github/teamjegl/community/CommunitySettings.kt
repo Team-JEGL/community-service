@@ -12,6 +12,7 @@ data class CommunitySettings(
     val crew: Crew,
     val space: Space,
     val opening: Opening = Opening(),
+    val invitation: Invitation = Invitation(),
     val nestedSpaces: Boolean = false,
     val externalBinding: Boolean = false,
 ) {
@@ -28,6 +29,14 @@ data class CommunitySettings(
                 "community.external-binding" to externalBinding,
             ).filterValues { it }.keys
         require(enabled.isEmpty()) { "Phase 2 features are not implemented and must stay off: $enabled" }
+    }
+
+    data class Invitation(
+        val ttl: java.time.Duration = java.time.Duration.ofDays(7),
+    ) {
+        init {
+            require(ttl.isPositive) { "community.invitation.ttl must be positive" }
+        }
     }
 
     data class Crew(

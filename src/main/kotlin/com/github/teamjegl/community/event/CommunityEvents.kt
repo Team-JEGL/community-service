@@ -40,7 +40,7 @@ data class CommunityEvent(
         }
 }
 
-/** The seven events of C1. `community.membership.invitation-created.v1` comes with invitations in C2. */
+/** Space and membership events. */
 object CommunityEvents {
     const val SPACE_TOPIC = "community.space.events"
     const val MEMBERSHIP_TOPIC = "community.membership.events"
@@ -121,9 +121,12 @@ object CommunityEvents {
             ),
         )
 
-    fun founderJoined(
+    fun memberJoined(
         space: CommunitySpace,
         founder: Membership,
+        invitationId: UUID? = null,
+        joinRequestId: UUID? = null,
+        approvedBy: ActorContext? = null,
     ) = CommunityEvent(
         "community.membership.member-joined.v1",
         MEMBERSHIP_TOPIC,
@@ -135,9 +138,9 @@ object CommunityEvents {
             "userId" to founder.userId,
             "role" to founder.role,
             "joinedVia" to founder.joinedVia,
-            "invitationId" to null,
-            "joinRequestId" to null,
-            "approvedBy" to null,
+            "invitationId" to invitationId,
+            "joinRequestId" to joinRequestId,
+            "approvedBy" to approvedBy,
             "membershipVersion" to founder.membershipVersion,
             "joinedAt" to founder.joinedAt,
         ),

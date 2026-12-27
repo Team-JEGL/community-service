@@ -67,8 +67,20 @@ class CommunitySecurity(
                 it.requestMatchers(HttpMethod.GET, *readPaths).access(userWith("community.space:read"))
                 it.requestMatchers(HttpMethod.POST, *postPaths).access(userWith("community.space:write"))
                 it.requestMatchers(HttpMethod.PATCH, *patchPaths).access(userWith("community.space:write"))
-                it.requestMatchers(HttpMethod.DELETE, MEMBER_PATH).access(userWith("community.space:write"))
-                // Phase 2 and C2 paths, and service tokens, stay closed until they are implemented.
+                it
+                    .requestMatchers(
+                        HttpMethod.DELETE,
+                        MEMBER_PATH,
+                        "$SPACE_PATH/join-requests/*",
+                        "$SPACE_PATH/invitations/*",
+                        "$MINE/*",
+                    ).access(userWith("community.space:write"))
+                it
+                    .requestMatchers(HttpMethod.POST, "/api/v1/access-decisions")
+                    .access(userWith("community.access:check", service = true))
+                it
+                    .requestMatchers(HttpMethod.POST, "/api/v1/admin/spaces/*/status-transitions")
+                    .access(userWith("community.space:admin"))
                 it.anyRequest().denyAll()
             }.oauth2ResourceServer {
                 it.jwt { }
@@ -104,13 +116,35 @@ class CommunitySecurity(
         return http.build()
     }
 
-    private fun userWith(scope: String): AuthorizationManager<RequestAuthorizationContext> =
+    private fun userWith(
+        scope: String,
+        service: Boolean = false,
+    ): AuthorizationManager<RequestAuthorizationContext> =
         AuthorizationManager { authentication, context ->
             val token = authentication.get() as? JwtAuthenticationToken
             val hasScope = token?.authorities?.any { it.authority == "SCOPE_$scope" } == true
             if (token != null && !hasScope) context.request.setAttribute(REQUIRED_SCOPE, scope)
-            AuthorizationDecision(token != null && hasScope && userToken(token.token))
+            val jwt = token?.token
+            AuthorizationDecision(jwt != null && hasScope && matchesCaller(jwt, service, scope))
         }
+
+    private fun matchesCaller(
+        jwt: Jwt,
+        service: Boolean,
+        scope: String,
+    ): Boolean {
+        if (service) {
+            return jwt.subject == jwt.getClaimAsString("client_id") && jwt.subject?.startsWith("svc-") == true &&
+                userClaims.none(jwt.claims::containsKey)
+        }
+        val admin =
+            scope != "community.space:admin" ||
+                (
+                    (jwt.claims["roles"] as? List<*>)?.contains("ADMIN") == true &&
+                        (jwt.claims["amr"] as? List<*>)?.contains("mfa") == true
+                )
+        return userToken(jwt) && admin
+    }
 
     private fun userToken(jwt: Jwt): Boolean =
         isUuid7(jwt.subject) && jwt.subject != jwt.getClaimAsString("client_id") &&
@@ -148,17 +182,29 @@ class CommunitySecurity(
         const val REQUIRED_SCOPE = "community.requiredScope"
         const val SPACE_PATH = "/api/v1/spaces/*"
         const val MEMBER_PATH = "$SPACE_PATH/members/*"
+        const val MINE = "/api/v1/me/space-invitations"
         val readPaths =
             arrayOf(
                 "/api/v1/space-openings/*",
                 "/api/v1/me/spaces",
+                MINE,
+                "$SPACE_PATH/join-requests",
+                "$SPACE_PATH/invitations",
                 SPACE_PATH,
                 "$SPACE_PATH/policy",
                 "$SPACE_PATH/roles",
                 "$SPACE_PATH/members",
                 MEMBER_PATH,
             )
-        val postPaths = arrayOf("/api/v1/space-openings", "$SPACE_PATH/status-transitions")
+        val postPaths =
+            arrayOf(
+                "/api/v1/space-openings",
+                "$SPACE_PATH/status-transitions",
+                "$SPACE_PATH/join-requests",
+                "$SPACE_PATH/join-requests/*/approval",
+                "$SPACE_PATH/invitations",
+                "$MINE/*/acceptance",
+            )
         val patchPaths = arrayOf(SPACE_PATH, "$SPACE_PATH/policy", MEMBER_PATH)
         val userClaims = setOf("roles", "auth_time", "amr", "sid")
     }

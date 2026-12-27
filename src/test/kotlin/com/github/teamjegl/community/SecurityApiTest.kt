@@ -61,15 +61,12 @@ class SecurityApiTest : CommunityApiTest() {
     }
 
     @Test
-    fun `paths of C2 and phase 2 stay closed`() {
+    fun `phase 2 and privileged paths stay closed to users`() {
         val token = MockIssuer.token(user, "$read community.space:write community.access:check community.space:admin")
         val paths =
             listOf(
                 "GET" to "/api/v1/spaces/$GLOBAL/children",
                 "GET" to "/api/v1/spaces/$GLOBAL/external-bindings",
-                "POST" to "/api/v1/spaces/$GLOBAL/join-requests",
-                "POST" to "/api/v1/spaces/$GLOBAL/invitations",
-                "GET" to "/api/v1/me/space-invitations",
                 "POST" to "/api/v1/access-decisions",
                 "POST" to "/api/v1/admin/spaces/$GLOBAL/status-transitions",
             )
@@ -85,6 +82,42 @@ class SecurityApiTest : CommunityApiTest() {
         val badId = send("GET", "/api/v1/spaces/1", null, json(token) + ("traceparent" to TRACEPARENT))
         assertThat(badId.statusCode()).isEqualTo(400)
         assertThat(badId.body()).contains(TRACEPARENT.substring(3, 35))
+    }
+
+    @Test
+    fun `every operation that declares 415 rejects other content types`() {
+        val space = "/api/v1/spaces/$GLOBAL"
+        val userToken = MockIssuer.token(user, "$read community.space:write")
+        val service = MockIssuer.token("svc-test", "community.access:check", user = false)
+        val admin =
+            MockIssuer.token(user, "community.space:admin", overrides = mapOf("roles" to listOf("ADMIN")))
+        val routes =
+            mapOf(
+                "requestSpaceOpening" to Triple("POST", "/api/v1/space-openings", userToken),
+                "updateSpace" to Triple("PATCH", space, userToken),
+                "changeSpaceStatus" to Triple("POST", "$space/status-transitions", userToken),
+                "updateSpacePolicy" to Triple("PATCH", "$space/policy", userToken),
+                "changeSpaceMemberRole" to Triple("PATCH", "$space/members/$user", userToken),
+                "createSpaceInvitation" to Triple("POST", "$space/invitations", userToken),
+                "decideSpaceAccess" to Triple("POST", "/api/v1/access-decisions", service),
+                "adminChangeSpaceStatus" to Triple("POST", "/api/v1/admin/spaces/$GLOBAL/status-transitions", admin),
+            )
+        val declared =
+            OpenApiContract.document
+                .path("paths")
+                .flatMap { it.toList() }
+                .filter { it.path("responses").has("415") }
+                .map { it.path("operationId").asText() }
+        assertThat(routes.keys).containsExactlyInAnyOrderElementsOf(declared)
+        routes.forEach { (operation, route) ->
+            val (method, path, token) = route
+            val headers = json(token) + mapOf("Content-Type" to "text/plain", "Idempotency-Key" to newId().toString())
+            val response = send(method, path, "{}", headers)
+            assertThat(response.statusCode()).describedAs("$operation ${response.body()}").isEqualTo(415)
+            assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/problem+json")
+            assertThat(response.body()).contains("\"code\":\"UNSUPPORTED_MEDIA_TYPE\"")
+            assertThat(OpenApiContract.errors(operation, 415, response.body())).describedAs(operation).isEmpty()
+        }
     }
 
     private fun mySpaces(token: String): HttpResponse<String> = send("GET", "/api/v1/me/spaces", null, json(token))
