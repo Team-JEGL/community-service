@@ -1,5 +1,6 @@
 package com.github.teamjegl.community
 
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import com.sun.net.httpserver.HttpServer
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -8,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 object MockSocial {
     val modes = ConcurrentHashMap<UUID, String>()
+    val clientSecret: String = RSAKeyGenerator(2048).keyID("social-test").generate().toJSONString()
     private val mapper = JsonMapper()
     private val server =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -47,6 +49,11 @@ object MockSocial {
                     }
                 val bytes = mapper.writeValueAsBytes(mapOf("items" to items))
                 exchange.sendResponseHeaders(if (modes[viewer] == "fail") 403 else 200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            createContext("/oauth2/token") { exchange ->
+                val bytes = """{"access_token":"mock-service","token_type":"Bearer","expires_in":900}""".toByteArray()
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
                 exchange.responseBody.use { it.write(bytes) }
             }
             executor =

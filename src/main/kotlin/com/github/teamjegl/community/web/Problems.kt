@@ -9,17 +9,18 @@ import org.slf4j.event.Level
 import org.springframework.beans.TypeMismatchException
 import org.springframework.core.annotation.Order
 import org.springframework.dao.DataAccessResourceFailureException
-import org.springframework.dao.QueryTimeoutException
 import org.springframework.dao.TransientDataAccessResourceException
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.transaction.CannotCreateTransactionException
+import org.springframework.transaction.TransactionSystemException
 import org.springframework.transaction.TransactionTimedOutException
 import org.springframework.web.ErrorResponse
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import tools.jackson.databind.ObjectMapper
+import java.sql.SQLException
 import java.util.Locale
 import java.util.UUID
 
@@ -52,17 +53,12 @@ class Problems(
                     Problem(status, requestCodes[status] ?: "REQUEST_REJECTED")
                 }
 
-                is CannotCreateTransactionException,
-                is TransactionTimedOutException,
-                is DataAccessResourceFailureException,
-                is TransientDataAccessResourceException,
-                is QueryTimeoutException,
-                -> {
-                    Problem(HttpStatus.SERVICE_UNAVAILABLE.value(), "SERVICE_UNAVAILABLE")
-                }
-
                 else -> {
-                    Problem(500, "INTERNAL_ERROR")
+                    if (databaseUnavailable(failure)) {
+                        Problem(HttpStatus.SERVICE_UNAVAILABLE.value(), "DEPENDENCY_UNAVAILABLE")
+                    } else {
+                        Problem(500, "INTERNAL_ERROR")
+                    }
                 }
             }
         write(request, response, problem, failure)
@@ -84,9 +80,11 @@ class Problems(
                 ?.takeUnless { it.all { digit -> digit == '0' } }
                 ?: UUID.randomUUID().toString().replace("-", "")
         val slug = code.lowercase(Locale.ROOT).replace('_', '-')
+        // SocialLookup already reports its failures at a limited rate, so they are not repeated per request here.
+        val unexpected = status >= 500 && failure !is CommunityFailure
         logger
-            .atLevel(if (status >= 500) Level.ERROR else Level.DEBUG)
-            .apply { if (status >= 500) setCause(failure) }
+            .atLevel(if (unexpected) Level.ERROR else Level.DEBUG)
+            .apply { if (unexpected) setCause(failure) }
             .log("Community response status={} code={} traceId={}", status, code, traceId)
         response.status = status
         response.contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
@@ -121,3 +119,26 @@ class Problems(
             )
     }
 }
+
+private val shutdownStates = setOf("57P01", "57P02", "57P03")
+
+/** Constraint violations, cancelled queries and other SQL errors are not outages. */
+internal fun databaseUnavailable(failure: Exception): Boolean =
+    when (failure) {
+        is CannotCreateTransactionException,
+        is TransactionTimedOutException,
+        is DataAccessResourceFailureException,
+        is TransientDataAccessResourceException,
+        -> true
+
+        // The pool closes a lost connection, so the rollback fails without an SQLSTATE and hides the first error.
+        is TransactionSystemException -> disconnected(failure.applicationException) || disconnected(failure.cause)
+
+        else -> false
+    }
+
+private fun disconnected(failure: Throwable?): Boolean =
+    generateSequence(failure) { it.cause }
+        .filterIsInstance<SQLException>()
+        .mapNotNull { it.sqlState }
+        .any { it.startsWith("08") || it in shutdownStates }
